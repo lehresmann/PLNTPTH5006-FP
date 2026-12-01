@@ -30,18 +30,41 @@ TrimGalore performs adapter and quality trimming of reads. The additional option
 for fastq_r1 in data/fastq_reads/*_1.fastq.gz; do fastq_r2=${fastq_r1/_1/_2}; sbatch scripts/trimgalore.sh "$fastq_r1" "$fastq_r2" results/trimgalore; done
 ```
 
+### Obtain the reference genome and transcript annotations for Bos taurus from NCBI
+
+```bash
+# Download the reference genome (FASTA)
+wget -P data/ref https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.3_ARS-UCD2.0/GCF_002263795.3_ARS-UCD2.0_genomic.fna.gz 
+
+# Download the transcript annotations (GTF)
+wget -P data/ref https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.3_ARS-UCD2.0/GCF_002263795.3_ARS-UCD2.0_genomic.gtf.gz
+```
+
 ## STAR alignment of reads to the reference genome
 
 Trimmed reads are aligned/mapped to the reference genome (Bos taurus).
 
-```bash
+### Create STAR index
 
+```bash
+# Gunzip the input files, if necessary; STAR only accepts uncompressed files
+gunzip --keep data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.fna.gz data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf.gz
 ```
 
-### Obtain the reference genome for Bos taurus from NCBI
+```bash
+# Run star_index.sh script
+sbatch scripts/star_index.sh results/star_index data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.fna data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf
+```
 
 ```bash
-wget -P data/ref https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.3_ARS-UCD2.0/GCF_002263795.3_ARS-UCD2.0_genomic.fna.gz 
+# Remove the unzipped input files, if necessary, to save storage
+rm data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.fna data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf
+```
+
+### STAR mapping
+
+```bash
+for fastq_r1 in results/trimgalore/*_1_val_1.fq.gz; do fastq_r2=${fastq_r1/_1_val_1/_2_val_2}; sbatch scripts/star.sh results/star_index "$fastq_r1" "$fastq_r2" results/star; done
 ```
 
 ## Salmon for transcript abundance quantification
