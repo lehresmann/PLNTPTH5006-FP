@@ -20,6 +20,9 @@ fastq_r2="$3"
 outdir="$4"
 sample=$(basename -s _1_val_1.fq.gz "$fastq_r1")
 
+# Create the output directory if necessary
+mkdir -p "$outdir"
+
 # Initial logging
 echo "Starting script star.sh"
 date
@@ -30,7 +33,7 @@ echo
 
 # Run STAR mapping
 # The STAR command line uses the following format: STAR --option1 option1values --option2 option2values ...
-apptainer exec "$STAR_CONTAINER" STAR --runThreadN 8 --runMode alignReads --genomeDir "$index" --readFilesIn "$fastq_r1" "$fastq_r2" --readFilesCommand zcat --outFileNamePrefix "$outdir"/"$sample"
+apptainer exec "$STAR_CONTAINER" STAR --runThreadN 8 --runMode alignReads --genomeDir "$index" --readFilesIn "$fastq_r1" "$fastq_r2" --readFilesCommand zcat --quantMode TranscriptomeSAM --outFileNamePrefix "$outdir"/"$sample"
 
 # Finall logging
 echo
