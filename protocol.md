@@ -69,10 +69,16 @@ for fastq_r1 in results/trimgalore/*_1_val_1.fq.gz; do fastq_r2=${fastq_r1/_1_va
 
 ## Salmon for transcript abundance quantification
 
-Use the output from STAR to generate transcript-level counts using Salmon.
+Use the output from STAR (.sam files) to generate transcript-level counts using Salmon. No Salmon indexing is required as alignment-based quantification mode is desired. 
 
 ```bash
+# Download the reference transcriptome
+wget -P data/ref https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.3_ARS-UCD2.0/GCF_002263795.3_ARS-UCD2.0_rna.fna.gz
+```
 
+```bash
+# Run Salmon quantification
+for bam in results/star/*Aligned.toTranscriptome.out.bam; do sbatch scripts/salmon.sh data/ref/GCF_002263795.3_ARS-UCD2.0_rna.fna.gz "$bam" results/salmon_quant; done
 ```
 
 ## MultiQC to summarize the results of FastQC, TrimGalore, STAR, and Salmon
