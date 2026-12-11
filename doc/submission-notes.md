@@ -1,0 +1,3 @@
+In sra_download.sh, I do not direct the .sra files intially downloaded (before splitting into forward and reverse reads) to a temporary directory or scratch. I subsequently moved them into data/sra_files to declutter the working directory. If you re-run it, these files will appear in the working directory. 
+
+For all slurm batch jobs, slurm logs were manually moved to the appropriate results subdirectory. No code was added to create copies in the subdirectory.
