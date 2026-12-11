@@ -1,0 +1,199 @@
+---
+title: "PLNTPTH 5006 Final Project: Differential Gene expression analysis"
+Author: "Lillian Ehresmann"
+Date: 12/2/26
+format: html
+---
+
+# Set up: install and load necessary packages
+
+```{r}
+# Install packages
+install.packages("BiocManager")
+BiocManager::install("tximport")
+BiocManager::install("AnnotationDbi")
+BiocManager::install("tximportData")
+BiocManager::install("DESeq2")
+BiocManager::install("txdbmaker")
+install.packages("tidyverse")
+```
+
+```{r}
+# Load packages
+library(tidyverse)
+library(tximport)
+library(tximportData)
+library(AnnotationDbi)
+library(DESeq2)
+library(txdbmaker)
+```
+
+# Import data from Salmon using tximport
+
+The tximport package allows for importing transcript-level quantification data for downstream analyses (see [Bioconductor](https://bioconductor.org/packages/devel/bioc/vignettes/tximport/inst/doc/tximport.html#Salmon)).
+
+The Salmon script produced outputs for each sample in separate directories, identified by the full sample ID, within the results/ directory. 
+
+## Set up
+
+```{r}
+# Establish location of Salmon output dir
+dir <- "/fs/ess/PAS3493/people/lehresmann/FP/results"
+
+# Create a character vector containing absolute paths to quant.sf files across all sample directories in the Salmon output dir
+files <- list.files(path = file.path(dir, "salmon_quant"), pattern = "quant.sf", recursive = TRUE, full.names = TRUE)
+
+# Establish sample ID
+samples <- c("SRR2048580", "SRR2048581", "SRR2048582", "SRR2048583", "SRR2048584", "SRR2048585", "SRR2048586", "SRR2048587", "SRR2048588", "SRR2048589", "SRR2048590", "SRR2048591", "SRR2048592", "SRR2048593")
+
+# Assign each element in the vector a name that is its corresponding sample ID
+names(files) <- samples
+```
+
+## Create a tx2gene dataframe
+
+A tx2gene dataframe is required to obtain gene IDs for gene-level analysis given Salmon output only provides transcript IDs. Use the same GTF used for STAR/Salmon to create the tx2gene dataframe.
+
+```{r}
+# Provide file path to GTF file used for STAR/Salmon
+gtf_file <- "/fs/ess/PAS3493/people/lehresmann/FP/data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf.gz"
+
+# Build the tx2gene dataframe from the GTF file
+txdb <- makeTxDbFromGFF(gtf_file, format = "gtf")
+
+# Create the tx2gene dataframe (transcript ID -> gene ID)
+k <- keys(txdb, keytype = "TXNAME")
+tx2gene <- AnnotationDbi::select(txdb, k, "GENEID", "TXNAME")
+```
+
+## Run tximport
+
+```{r}
+# Import quant.sf using tximport
+txi.salmon <- tximport(files, type = "salmon", tx2gene = tx2gene)
+
+# Check the data
+head(txi.salmon$counts)
+```
+
+# Differential gene expression (DE) analysis using DESeq2
+
+See DESeq2 documentation here: [Bioconductor](https://bioconductor.org/packages/release/bioc/html/DESeq2.html and https://bioconductor.org/packages/devel/bioc/vignettes/DESeq2/inst/doc/DESeq2.html).
+
+## Set up and create a dds object
+
+```{r}
+# Prepare data for DESeq2 and specify what condition each sample is associated with 
+sample_table <- data.frame(condition = factor(c("high", "high", "low", "high", "high", "low", "high", "low", "low", "high", "low", "high", "high", "low")))
+
+# Assign the row names for sample_table to match the column names from txi.salmon
+rownames(sample_table) <- colnames(txi.salmon$counts)
+
+# Create the DESeq2 object
+dds <- DESeqDataSetFromTximport(txi.salmon, sample_table, design = ~condition)
+
+# Check the DESeq2 object (dds) 
+# dim should match the number of genes (rows) and samples (columns)
+# row names should match the gene IDs and col names should match the sample IDs
+dds
+```
+
+Output information to examine (from [course material](https://cfaes-bioinfo.github.io/pracs-au26/)):
+
+* dim: the number of genes (rows) and samples (columns)
+
+* assays: the data tables stored in the object 
+
+* rownames and colnames: the gene IDs and sample IDs
+
+* colData names: the columns of the metadata
+
+## Perform pre-filtering to remove low abundance genes (e.g. low read count) from the DESeq2 object.
+
+```{r}
+# Pre-filtering to remove rows with 0 counts
+# Establish the number of smallest number of samples that pre-filtering criteria is true, generally the number of samples of the smallest group in the experiment
+smallestGroupSize <- 6
+
+# Perform filtering to only keep genes with counts greater than 0
+keep <- rowSums(counts(dds) > 10) >= smallestGroupSize
+
+dds <- dds[keep,]
+
+# Check the number of remaining rows after pre-filtering
+dds
+```
+
+## Principal component analysis (PCA)
+
+Examine the overall pattern of the data. Points (e.g. samples) that are close together have similar overall gene expression profiles while points that are far apart have dissimilar overall gene expression profiles. 
+
+```{r}
+# Normalize the count data 
+dds_vst <- varianceStabilizingTransformation(dds)
+
+# Create a PCA plot
+# intgroup specifies the variable (e.g. column) to color the points by
+plotPCA(dds_vst, intgroup = c("condition"))
+
+# Optional: Export the PCA plot as a .jpg file
+ggsave(filename = "PLNTPTH5006_FP_PCAplot.jpg", plot = get_last_plot(), device = "jpeg", path = "/fs/ess/PAS3493/people/lehresmann/FP/results/de_analysis")
+```
+
+## DE analysis
+
+```{r}
+# Run the differential expression analysis
+dds_de <- DESeq(dds)
+
+# Extract the results for a specific pairwise comparison
+# Useage for contrast argument: contrast = c("<independent variable of interest>", "<focal level of independent variable>", "<reference level of independent variable>")
+res <- results(dds_de, contrast = c("condition", "high", "low"))
+
+# Check the results table
+head(res)
+```
+
+Output information to examine (from [course material](https://cfaes-bioinfo.github.io/pracs-au26/)): 
+
+* baseMean: Mean normalized count across all samples (not just the two groups being compared)
+
+* log2FoldChange: The log2-fold change of gene counts between the compared levels (more below)
+
+* lfcSE: The uncertainty in terms of the standard error (SE) of the log2-fold change estimate
+
+* stat: The value for the Wald test’s test statistic
+
+* pvalue: The uncorrected p-value from the Wald test
+
+* padj: The multiple-testing corrected p-value (i.e., adjusted p-value) - DESeq2 uses Benjamini-Hochberg False Discovery Rate (FDR)
+
+## Determination of significant differentially expressed genes (DEG)
+
+```{r}
+# Create a dataframe for tidyverse
+res_df <- res |> as.data.frame() |> rownames_to_column("gene_id") |> drop_na(padj) |> mutate(DEG = padj < 0.05)
+
+# Count the number of DEG
+res_df |> dplyr::count(DEG)
+```
+
+# Plotting results from DE analysis
+
+## Volcano plot
+
+```{r}
+res_df |>
+  ggplot(aes(x = log2FoldChange, y = -log10(padj), color = DEG)) +
+  geom_point() +
+  # Add a dashed horizontal line at the significance threshold:
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed") + geom_vline(xintercept = -1, linetype = "dashed") + geom_vline(xintercept = 1, linetype = "dashed") +
+  # Gray for non-significant genes, red for DEGs:
+  scale_color_manual(values = c("grey60", "firebrick")) +
+  labs(title = "high fertility vs low fertility endometrium") +
+  theme_bw() +
+  theme(panel.grid.minor = element_blank())
+
+# Optional: Export the volcano plot as a .jpg file
+ggsave(filename = "PLNTPTH5006_FP_volcanoplot.jpg", plot = get_last_plot(), device = "jpeg", path = "/fs/ess/PAS3493/people/lehresmann/FP/results/de_analysis")
+```

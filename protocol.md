@@ -49,14 +49,10 @@ Trimmed reads are aligned/mapped to the reference genome (Bos taurus).
 ```bash
 # Gunzip the input files, if necessary; STAR only accepts uncompressed files
 gunzip --keep data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.fna.gz data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf.gz
-```
 
-```bash
 # Run star_index.sh script
 sbatch scripts/star_index.sh results/star_index data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.fna data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf
-```
 
-```bash
 # Remove the unzipped input files, if necessary, to save storage
 rm data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.fna data/ref/GCF_002263795.3_ARS-UCD2.0_genomic.gtf
 ```
@@ -69,14 +65,12 @@ for fastq_r1 in results/trimgalore/*_1_val_1.fq.gz; do fastq_r2=${fastq_r1/_1_va
 
 ## Salmon for transcript abundance quantification
 
-Use the output from STAR (.sam files) to generate transcript-level counts using Salmon. No Salmon indexing is required as alignment-based quantification mode is desired. 
+Use the output from STAR to generate transcript-level counts using Salmon. No Salmon indexing is required as alignment-based quantification mode is desired. 
 
 ```bash
 # Download the reference transcriptome
 wget -P data/ref https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.3_ARS-UCD2.0/GCF_002263795.3_ARS-UCD2.0_rna.fna.gz
-```
 
-```bash
 # Run Salmon quantification
 for bam in results/star/*Aligned.toTranscriptome.out.bam; do sbatch scripts/salmon.sh data/ref/GCF_002263795.3_ARS-UCD2.0_rna.fna.gz "$bam" results/salmon_quant; done
 ```
@@ -97,10 +91,18 @@ Downstream analyses, including differential gene expression, and data visualizat
 
 DEseq2 utilizes the Salmon output (transcript abundance) to determine genes that are differentially expressed. 
 
+#### tximport
+
+Used to transform transcript-level quantification (Salmon output) to gene-level (required for DESeq2). Involves creating a dataframe that maps transcript ID to gene ID (tx2gene).
+
 ### ggplot2 for data visualization
 
 ggplot2 is used to generate highly customizeable graphical representations of data.
 
 #### Volcano plot for summarizing differentially expressed genes
 
+*Completed within the project timeframe.*
+
 #### Individual plots for DEG-of-interest
+
+*Was not completed within the project timeframe and is a future direction.*
